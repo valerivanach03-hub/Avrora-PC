@@ -4,7 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 #if NET48
-using System.Web.Script.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Text;
 #else
 using System.Text.Json;
 #endif
@@ -48,7 +49,8 @@ public partial class MainWindow : Window
     private static Session? ReadSession(string text)
     {
 #if NET48
-        return new JavaScriptSerializer().Deserialize<Session>(text);
+        using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(text)))
+            return (Session?)new DataContractJsonSerializer(typeof(Session)).ReadObject(stream);
 #else
         return JsonSerializer.Deserialize<Session>(text);
 #endif
@@ -56,7 +58,11 @@ public partial class MainWindow : Window
     private static string WriteSession(Session value)
     {
 #if NET48
-        return new JavaScriptSerializer().Serialize(value);
+        using (var stream = new MemoryStream())
+        {
+            new DataContractJsonSerializer(typeof(Session)).WriteObject(stream, value);
+            return Encoding.UTF8.GetString(stream.ToArray());
+        }
 #else
         return JsonSerializer.Serialize(value);
 #endif
@@ -74,7 +80,7 @@ public partial class MainWindow : Window
     private static string ToUrl(string text) { text=text.Trim(); if(SafeUrl(text))return text; if(!text.Contains(' ')&&!text.Contains("://")&&text.Contains('.')&&SafeUrl("https://"+text))return "https://"+text; return "https://www.google.com/search?q="+Uri.EscapeDataString(text); }
     private async Task Select(Tab tab) { if(tab.Closed||closing)return; current=tab; Refresh(); ApplyMemoryTargets(); Save(); if(!tab.Home) await Ensure(tab); if(current==tab&&!closing)Refresh(); }
     private void Refresh() { if(closing)return; foreach(var t in tabs)if(t.View!=null)t.View.Visibility=t==current&&!t.Home?Visibility.Visible:Visibility.Collapsed; Home.Visibility=current==null||current.Home?Visibility.Visible:Visibility.Collapsed; Address.Text=current?.Url??""; RenderTabs(); UpdateControls(); }
-    private void UpdateControls() { var c=current?.View?.CoreWebView2; Back.IsEnabled=current?.Home==false&&c?.CanGoBack==true; Forward.IsEnabled=current?.Home==false&&c?.CanGoForward==true; Shield.Content=shield?"Щит: вкл":"Щит: выкл"; Eco.Content=eco?"Eco: вкл":"Eco: выкл"; Status.Text=$"Avrora PC 0.1.3 Alpha  ·  Вкладок: {tabs.Count}  ·  Активных движков: {tabs.Count(t=>t.View?.CoreWebView2!=null)}  ·  Блокировок: {blocked}"; }
+    private void UpdateControls() { var c=current?.View?.CoreWebView2; Back.IsEnabled=current?.Home==false&&c?.CanGoBack==true; Forward.IsEnabled=current?.Home==false&&c?.CanGoForward==true; Shield.Content=shield?"Щит: вкл":"Щит: выкл"; Eco.Content=eco?"Eco: вкл":"Eco: выкл"; Status.Text=$"Avrora PC 0.1.4 Alpha  ·  Вкладок: {tabs.Count}  ·  Активных движков: {tabs.Count(t=>t.View?.CoreWebView2!=null)}  ·  Блокировок: {blocked}"; }
     private void RenderTabs() { TabStrip.Children.Clear(); tabLabels.Clear(); foreach(var tab in tabs) { var p=new StackPanel{Orientation=Orientation.Horizontal}; var b=new Button{Content=new TextBlock{Text=tab.Title,MaxWidth=155,TextTrimming=TextTrimming.CharacterEllipsis},ToolTip=tab.Title,MinWidth=80}; if(tab==current)b.SetResourceReference(Button.BorderBrushProperty,"Accent"); b.Click+=async(_,_)=>await Select(tab); var x=new Button{Content="×",Padding=new Thickness(7,3,7,3),ToolTip="Закрыть вкладку"}; x.Click+=async(_,_)=>await Close(tab); tabLabels[tab]=(TextBlock)b.Content;p.Children.Add(b);p.Children.Add(x);TabStrip.Children.Add(p); } }
     private void ApplyMemoryTargets()
     {

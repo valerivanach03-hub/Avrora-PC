@@ -7,7 +7,7 @@
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>Avrora.PC</AssemblyName>
-    <Version>0.1.3</Version>
+    <Version>0.1.4</Version>
   </PropertyGroup>
   <PropertyGroup Condition="'$(TargetFramework)' == 'net48'">
     <PlatformTarget>x64</PlatformTarget>
@@ -15,5 +15,5 @@
     <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
   </PropertyGroup>
   <ItemGroup><PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" /></ItemGroup>
-  <ItemGroup Condition="'$(TargetFramework)' == 'net48'"><Reference Include="System.Web.Extensions" /></ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'"><Reference Include="System.Runtime.Serialization" /></ItemGroup>
 </Project>

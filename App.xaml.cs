@@ -23,7 +23,7 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, args) => Log("Fatal: " + args.ExceptionObject);
         try {
             base.OnStartup(e);
-            Log("Starting Avrora PC 0.1.3; OS " + Environment.OSVersion.Version + "; CLR " + Environment.Version + "; x64 process " + Environment.Is64BitProcess);
+            Log("Starting Avrora PC 0.1.4; OS " + Environment.OSVersion.Version + "; CLR " + Environment.Version + "; x64 process " + Environment.Is64BitProcess);
             var window = new MainWindow();
             MainWindow = window;
             if (smoke)
