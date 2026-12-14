@@ -1,4 +1,4 @@
-# Avrora PC 0.1.2 Alpha — исходный прототип
+# Avrora PC 0.1.3 Alpha — исходный прототип
 
 Отдельная оболочка Windows, WPF / .NET 10 / Microsoft Edge WebView2. Перенос палитры Dark и AMOLED из Avrora Mobile 1.0.13; Java-код Android не включён.
 
@@ -7,7 +7,7 @@ Windows x64, .NET 10 SDK и Microsoft Edge WebView2 Runtime.
 
 ```powershell
 dotnet restore Avrora.PC.csproj
-dotnet publish Avrora.PC.csproj -c Release -r win-x64 --self-contained true -o publish
+dotnet publish Avrora.PC.csproj -f net10.0-windows -c Release -r win-x64 --self-contained true -o publish
 .\publish\Avrora.PC.exe
 ```
 
@@ -24,3 +24,6 @@ Eco включён по умолчанию: MemoryUsageTargetLevel.Low для ф
 
 ## Startup diagnostics 0.1.2
 Распакуйте весь ZIP в отдельную папку, запустите Avrora.PC.exe или Run-Avrora.cmd. Журнал запуска: `%LOCALAPPDATA%\Avrora-PC\startup.log`. В CI выполняется smoke test отрисовки главного окна; это не проверка загрузки сайтов. На Windows необходим WebView2 Runtime для просмотра страниц. Не отключайте защитные механизмы Windows.
+
+## Windows 10 Compatibility 0.1.3
+Отдельный артефакт Avrora-PC-Win10-Compatibility-x64 использует .NET Framework 4.8 (x64) вместо .NET 10. Полностью распаковать в новую папку; нужен .NET Framework 4.8 и установленный WebView2 Runtime. Формат JSON сессии сохранён. Основная сборка .NET 10 по-прежнему доступна отдельно. Тест CI проверяет отрисовку окна на серверной Windows, не подтверждает совместимость с Windows 10 21H1 или работу сайтов. Windows 10 21H1 не поддерживается, используйте сборку только для диагностики и обновите ОС до поддерживаемой для повседневного браузинга.

@@ -1,5 +1,13 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+#if NET48
+using System.Web.Script.Serialization;
+#else
 using System.Text.Json;
+#endif
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -24,14 +32,41 @@ public partial class MainWindow : Window
     private readonly Dictionary<Tab, TextBlock> tabLabels = new();
     private static readonly string[] AdHosts = { "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adnxs.com" };
     private sealed class Tab { public string Url = ""; public string Title = "Новая вкладка"; public WebView2? View; public Task? Init; public bool Closed; public bool Home = true; public int Revision; public int AppliedRevision = -1; public CoreWebView2MemoryUsageTargetLevel? MemoryTarget; }
-    public sealed record SavedTab(string Url, string Title);
-    public sealed record Session(List<SavedTab> Tabs, int Selected, bool Amoled, bool Shield, bool Eco = true);
+    public sealed class SavedTab
+    {
+        public string Url { get; set; } = "";
+        public string Title { get; set; } = "";
+    }
+    public sealed class Session
+    {
+        public List<SavedTab> Tabs { get; set; } = new List<SavedTab>();
+        public int Selected { get; set; }
+        public bool Amoled { get; set; }
+        public bool Shield { get; set; } = true;
+        public bool Eco { get; set; } = true;
+    }
+    private static Session? ReadSession(string text)
+    {
+#if NET48
+        return new JavaScriptSerializer().Deserialize<Session>(text);
+#else
+        return JsonSerializer.Deserialize<Session>(text);
+#endif
+    }
+    private static string WriteSession(Session value)
+    {
+#if NET48
+        return new JavaScriptSerializer().Serialize(value);
+#else
+        return JsonSerializer.Serialize(value);
+#endif
+    }
     public MainWindow() { InitializeComponent(); saveTimer.Tick += (_,_) => { saveTimer.Stop(); SaveNow(); }; }
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         try {
-            var s = JsonSerializer.Deserialize<Session>(File.ReadAllText(Path.Combine(data,"session.json")));
-            if (s != null) { amoled=s.Amoled; shield=s.Shield; eco=s.Eco; foreach(var item in s.Tabs.Take(MaxTabs)) { var url=SafeUrl(item.Url)?item.Url:""; tabs.Add(new Tab{Url=url,Title=string.IsNullOrWhiteSpace(item.Title)?"Новая вкладка":item.Title,Home=url.Length==0}); } if(tabs.Count>0) current=tabs[Math.Clamp(s.Selected,0,tabs.Count-1)]; }
+            var s = ReadSession(File.ReadAllText(Path.Combine(data,"session.json")));
+            if (s != null) { amoled=s.Amoled; shield=s.Shield; eco=s.Eco; foreach(var item in s.Tabs.Take(MaxTabs)) { var url=SafeUrl(item.Url)?item.Url:""; tabs.Add(new Tab{Url=url,Title=string.IsNullOrWhiteSpace(item.Title)?"Новая вкладка":item.Title,Home=url.Length==0}); } if(tabs.Count>0) current=tabs[Math.Min(Math.Max(s.Selected,0),tabs.Count-1)]; }
         } catch { /* Missing or corrupt session falls back to home. */ }
         ApplyTheme(); if(current==null){current=new Tab();tabs.Add(current);} await Select(current);
     }
@@ -39,7 +74,7 @@ public partial class MainWindow : Window
     private static string ToUrl(string text) { text=text.Trim(); if(SafeUrl(text))return text; if(!text.Contains(' ')&&!text.Contains("://")&&text.Contains('.')&&SafeUrl("https://"+text))return "https://"+text; return "https://www.google.com/search?q="+Uri.EscapeDataString(text); }
     private async Task Select(Tab tab) { if(tab.Closed||closing)return; current=tab; Refresh(); ApplyMemoryTargets(); Save(); if(!tab.Home) await Ensure(tab); if(current==tab&&!closing)Refresh(); }
     private void Refresh() { if(closing)return; foreach(var t in tabs)if(t.View!=null)t.View.Visibility=t==current&&!t.Home?Visibility.Visible:Visibility.Collapsed; Home.Visibility=current==null||current.Home?Visibility.Visible:Visibility.Collapsed; Address.Text=current?.Url??""; RenderTabs(); UpdateControls(); }
-    private void UpdateControls() { var c=current?.View?.CoreWebView2; Back.IsEnabled=current?.Home==false&&c?.CanGoBack==true; Forward.IsEnabled=current?.Home==false&&c?.CanGoForward==true; Shield.Content=shield?"Щит: вкл":"Щит: выкл"; Eco.Content=eco?"Eco: вкл":"Eco: выкл"; Status.Text=$"Avrora PC 0.1.2 Alpha  ·  Вкладок: {tabs.Count}  ·  Активных движков: {tabs.Count(t=>t.View?.CoreWebView2!=null)}  ·  Блокировок: {blocked}"; }
+    private void UpdateControls() { var c=current?.View?.CoreWebView2; Back.IsEnabled=current?.Home==false&&c?.CanGoBack==true; Forward.IsEnabled=current?.Home==false&&c?.CanGoForward==true; Shield.Content=shield?"Щит: вкл":"Щит: выкл"; Eco.Content=eco?"Eco: вкл":"Eco: выкл"; Status.Text=$"Avrora PC 0.1.3 Alpha  ·  Вкладок: {tabs.Count}  ·  Активных движков: {tabs.Count(t=>t.View?.CoreWebView2!=null)}  ·  Блокировок: {blocked}"; }
     private void RenderTabs() { TabStrip.Children.Clear(); tabLabels.Clear(); foreach(var tab in tabs) { var p=new StackPanel{Orientation=Orientation.Horizontal}; var b=new Button{Content=new TextBlock{Text=tab.Title,MaxWidth=155,TextTrimming=TextTrimming.CharacterEllipsis},ToolTip=tab.Title,MinWidth=80}; if(tab==current)b.SetResourceReference(Button.BorderBrushProperty,"Accent"); b.Click+=async(_,_)=>await Select(tab); var x=new Button{Content="×",Padding=new Thickness(7,3,7,3),ToolTip="Закрыть вкладку"}; x.Click+=async(_,_)=>await Close(tab); tabLabels[tab]=(TextBlock)b.Content;p.Children.Add(b);p.Children.Add(x);TabStrip.Children.Add(p); } }
     private void ApplyMemoryTargets()
     {
@@ -74,7 +109,7 @@ public partial class MainWindow : Window
     private async Task NewTab() { if(tabs.Count>=MaxTabs)return; var t=new Tab();tabs.Add(t);await Select(t);Address.Focus(); }
     private async Task Close(Tab t) { if(!tabs.Contains(t))return;int i=tabs.IndexOf(t);t.Closed=true;tabs.Remove(t);if(t.View!=null){Pages.Children.Remove(t.View);t.View.Dispose();}if(current==t){if(tabs.Count==0)tabs.Add(new Tab());await Select(tabs[Math.Min(i,tabs.Count-1)]);}else{Refresh();Save();} }
     private void Save() { if(closing||current==null)return; if(!saveTimer.IsEnabled)saveTimer.Start(); }
-    private void SaveNow() { if(closing||current==null)return;try {Directory.CreateDirectory(data);var s=new Session(tabs.Select(t=>new SavedTab(t.Home?"":t.Url,t.Title)).ToList(),tabs.IndexOf(current),amoled,shield,eco);var serialized=JsonSerializer.Serialize(s);if(serialized==lastSaved)return;var f=Path.Combine(data,"session.json");File.WriteAllText(f+".tmp",serialized);File.Move(f+".tmp",f,true);lastSaved=serialized;}catch(IOException){}catch(UnauthorizedAccessException){} }
+    private void SaveNow() { if(closing||current==null)return;try {Directory.CreateDirectory(data);var s=new Session { Tabs=tabs.Select(t=>new SavedTab { Url=t.Home?"":t.Url,Title=t.Title }).ToList(),Selected=tabs.IndexOf(current),Amoled=amoled,Shield=shield,Eco=eco };var serialized=WriteSession(s);if(serialized==lastSaved)return;var f=Path.Combine(data,"session.json");File.WriteAllText(f+".tmp",serialized);if(File.Exists(f))File.Replace(f+".tmp",f,null);else File.Move(f+".tmp",f);lastSaved=serialized;}catch(IOException){}catch(UnauthorizedAccessException){} }
     private void ApplyTheme() { void Set(string key,string hex)=>Resources[key]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));Set("Bg",amoled?"#000000":"#0E131B");Set("Panel",amoled?"#080D0F":"#14212B");Set("Line",amoled?"#182326":"#293C48");Set("Fg",amoled?"#E4EDEF":"#FFFFFF");Set("Accent",amoled?"#50C8C7":"#55D6D5");Theme.Content=amoled?"Dark":"AMOLED";UpdateControls(); }
     private async void OnNew(object s,RoutedEventArgs e)=>await NewTab();
     private void OnBack(object s,RoutedEventArgs e){if(current?.View?.CanGoBack==true)current.View.GoBack();}

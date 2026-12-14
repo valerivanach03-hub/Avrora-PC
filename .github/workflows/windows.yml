@@ -10,7 +10,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - run: dotnet publish Avrora.PC.csproj -c Release -r win-x64 --self-contained true -o publish
+      - run: dotnet publish Avrora.PC.csproj -f net10.0-windows -c Release -r win-x64 --self-contained true -o publish
       - name: Copy diagnostic launcher
         shell: pwsh
         run: Copy-Item Run-Avrora.cmd publish/
@@ -33,3 +33,35 @@ jobs:
         with:
           name: Avrora-PC-win-x64
           path: publish/
+
+  compatibility:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build .NET Framework 4.8 x64
+        run: dotnet build Avrora.PC.csproj -c Release -f net48 -p:PlatformTarget=x64 -o publish-compat
+      - name: Copy diagnostic launcher
+        shell: pwsh
+        run: Copy-Item Run-Avrora.cmd publish-compat/
+      - name: Smoke test — render main window
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Join-Path $PWD 'publish-compat\Avrora.PC.exe') -ArgumentList '--smoke-test' -PassThru
+          if (-not $p.WaitForExit(30000)) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            throw 'Avrora compatibility startup timed out'
+          }
+          if ($p.ExitCode -ne 0) { throw "Avrora compatibility startup exit code: $($p.ExitCode)" }
+      - name: Startup diagnostics
+        if: always()
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:LOCALAPPDATA 'Avrora-PC\startup.log'
+          if (Test-Path $log) { Get-Content $log }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Avrora-PC-Win10-Compatibility-x64
+          path: publish-compat/
