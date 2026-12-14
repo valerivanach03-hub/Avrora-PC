@@ -80,8 +80,55 @@ public partial class MainWindow : Window
     private static string ToUrl(string text) { text=text.Trim(); if(SafeUrl(text))return text; if(!text.Contains(' ')&&!text.Contains("://")&&text.Contains('.')&&SafeUrl("https://"+text))return "https://"+text; return "https://www.google.com/search?q="+Uri.EscapeDataString(text); }
     private async Task Select(Tab tab) { if(tab.Closed||closing)return; current=tab; Refresh(); ApplyMemoryTargets(); Save(); if(!tab.Home) await Ensure(tab); if(current==tab&&!closing)Refresh(); }
     private void Refresh() { if(closing)return; foreach(var t in tabs)if(t.View!=null)t.View.Visibility=t==current&&!t.Home?Visibility.Visible:Visibility.Collapsed; Home.Visibility=current==null||current.Home?Visibility.Visible:Visibility.Collapsed; Address.Text=current?.Url??""; RenderTabs(); UpdateControls(); }
-    private void UpdateControls() { var c=current?.View?.CoreWebView2; Back.IsEnabled=current?.Home==false&&c?.CanGoBack==true; Forward.IsEnabled=current?.Home==false&&c?.CanGoForward==true; Shield.Content=shield?"Щит: вкл":"Щит: выкл"; Eco.Content=eco?"Eco: вкл":"Eco: выкл"; Status.Text=$"Avrora PC 0.1.4 Alpha  ·  Вкладок: {tabs.Count}  ·  Активных движков: {tabs.Count(t=>t.View?.CoreWebView2!=null)}  ·  Блокировок: {blocked}"; }
-    private void RenderTabs() { TabStrip.Children.Clear(); tabLabels.Clear(); foreach(var tab in tabs) { var p=new StackPanel{Orientation=Orientation.Horizontal}; var b=new Button{Content=new TextBlock{Text=tab.Title,MaxWidth=155,TextTrimming=TextTrimming.CharacterEllipsis},ToolTip=tab.Title,MinWidth=80}; if(tab==current)b.SetResourceReference(Button.BorderBrushProperty,"Accent"); b.Click+=async(_,_)=>await Select(tab); var x=new Button{Content="×",Padding=new Thickness(7,3,7,3),ToolTip="Закрыть вкладку"}; x.Click+=async(_,_)=>await Close(tab); tabLabels[tab]=(TextBlock)b.Content;p.Children.Add(b);p.Children.Add(x);TabStrip.Children.Add(p); } }
+    private void UpdateControls() { var c=current?.View?.CoreWebView2; Back.IsEnabled=current?.Home==false&&c?.CanGoBack==true; Forward.IsEnabled=current?.Home==false&&c?.CanGoForward==true; Shield.Content=shield?"Щит: вкл":"Щит: выкл"; Eco.Content=eco?"Eco: вкл":"Eco: выкл"; Status.Text=$"Avrora PC 0.1.5 Alpha  ·  Вкладок: {tabs.Count}  ·  Активных движков: {tabs.Count(t=>t.View?.CoreWebView2!=null)}  ·  Блокировок: {blocked}"; }
+    private void RenderTabs()
+    {
+        TabStrip.Children.Clear(); tabLabels.Clear();
+        foreach(var tab in tabs)
+        {
+            var surface=new Border { CornerRadius=new CornerRadius(10), BorderThickness=new Thickness(1), Margin=new Thickness(2,2,2,2), Width=182 };
+            surface.SetResourceReference(Border.BackgroundProperty,tab==current?"Panel":"Bg");
+            surface.SetResourceReference(Border.BorderBrushProperty,tab==current?"Accent":"Line");
+            var p=new DockPanel { LastChildFill=true };
+            var label=new TextBlock { Text=tab.Title, TextTrimming=TextTrimming.CharacterEllipsis, MaxWidth=130 };
+            label.SetResourceReference(TextBlock.ForegroundProperty,tab==current?"Fg":"Muted");
+            var b=new Button { Content=label, ToolTip=tab.Title, Margin=new Thickness(1), Padding=new Thickness(7,4,3,4) };
+            b.Style=(Style)FindResource("QuietButton");
+            b.Click+=async(_,_)=>await Select(tab);
+            var x=new Button { Content="×", Width=27, Margin=new Thickness(1), Padding=new Thickness(2), ToolTip="Закрыть вкладку" };
+            x.Style=(Style)FindResource("QuietButton");
+            x.Click+=async(_,_)=>await Close(tab);
+            DockPanel.SetDock(x,Dock.Right); p.Children.Add(x); p.Children.Add(b);
+            surface.Child=p;tabLabels[tab]=label;TabStrip.Children.Add(surface);
+        }
+    }
+    private void OnTabWheel(object sender, MouseWheelEventArgs e)
+    {
+        if(sender is ScrollViewer scroll && scroll.ScrollableWidth>0) { scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset-e.Delta);e.Handled=true; }
+    }
+    private void OnWindowStateChanged(object? sender,EventArgs e)
+    {
+        if(MaximizeButton==null)return;
+        MaximizeButton.Content=WindowState==WindowState.Maximized?"❐":"□";
+        MaximizeButton.ToolTip=WindowState==WindowState.Maximized?"Восстановить":"Развернуть";
+    }
+    private void OnMinimize(object sender,RoutedEventArgs e)=>SystemCommands.MinimizeWindow(this);
+    private void OnMaximize(object sender,RoutedEventArgs e)
+    {
+        if(WindowState==WindowState.Maximized)SystemCommands.RestoreWindow(this);else SystemCommands.MaximizeWindow(this);
+    }
+    private void OnCloseWindow(object sender,RoutedEventArgs e)=>SystemCommands.CloseWindow(this);
+    private async void OnHomeSearchKey(object sender,KeyEventArgs e)
+    {
+        if(e.Key==Key.Enter){e.Handled=true;await SubmitHomeSearch();}
+    }
+    private async void OnHomeSearchGo(object sender,RoutedEventArgs e)=>await SubmitHomeSearch();
+    private async Task SubmitHomeSearch()
+    {
+        var query=HomeSearch.Text;
+        if(string.IsNullOrWhiteSpace(query)){HomeSearch.Focus();return;}
+        HomeSearch.Clear(); await Navigate(query);
+    }
     private void ApplyMemoryTargets()
     {
         if(closing)return;
@@ -116,7 +163,7 @@ public partial class MainWindow : Window
     private async Task Close(Tab t) { if(!tabs.Contains(t))return;int i=tabs.IndexOf(t);t.Closed=true;tabs.Remove(t);if(t.View!=null){Pages.Children.Remove(t.View);t.View.Dispose();}if(current==t){if(tabs.Count==0)tabs.Add(new Tab());await Select(tabs[Math.Min(i,tabs.Count-1)]);}else{Refresh();Save();} }
     private void Save() { if(closing||current==null)return; if(!saveTimer.IsEnabled)saveTimer.Start(); }
     private void SaveNow() { if(closing||current==null)return;try {Directory.CreateDirectory(data);var s=new Session { Tabs=tabs.Select(t=>new SavedTab { Url=t.Home?"":t.Url,Title=t.Title }).ToList(),Selected=tabs.IndexOf(current),Amoled=amoled,Shield=shield,Eco=eco };var serialized=WriteSession(s);if(serialized==lastSaved)return;var f=Path.Combine(data,"session.json");File.WriteAllText(f+".tmp",serialized);if(File.Exists(f))File.Replace(f+".tmp",f,null);else File.Move(f+".tmp",f);lastSaved=serialized;}catch(IOException){}catch(UnauthorizedAccessException){} }
-    private void ApplyTheme() { void Set(string key,string hex)=>Resources[key]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));Set("Bg",amoled?"#000000":"#0E131B");Set("Panel",amoled?"#080D0F":"#14212B");Set("Line",amoled?"#182326":"#293C48");Set("Fg",amoled?"#E4EDEF":"#FFFFFF");Set("Accent",amoled?"#50C8C7":"#55D6D5");Theme.Content=amoled?"Dark":"AMOLED";UpdateControls(); }
+    private void ApplyTheme() { void Set(string key,string hex)=>Resources[key]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));Set("Bg",amoled?"#000000":"#0E131B");Set("Panel",amoled?"#080D0F":"#14212B");Set("Line",amoled?"#182326":"#293C48");Set("Fg",amoled?"#E4EDEF":"#FFFFFF");Set("Accent",amoled?"#50C8C7":"#55D6D5");Set("Hover",amoled?"#142023":"#20313C");Theme.Content=amoled?"Dark":"AMOLED";UpdateControls(); }
     private async void OnNew(object s,RoutedEventArgs e)=>await NewTab();
     private void OnBack(object s,RoutedEventArgs e){if(current?.View?.CanGoBack==true)current.View.GoBack();}
     private void OnForward(object s,RoutedEventArgs e){if(current?.View?.CanGoForward==true)current.View.GoForward();}
